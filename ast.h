@@ -10,6 +10,7 @@ typedef enum {
     N_VAR,
     N_IF,
     N_WHILE,
+    N_DO_WHILE,
     N_FOR,
     N_RETURN,
     N_EXPR_STMT,

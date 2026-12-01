@@ -1346,6 +1346,17 @@ static AST *construir_instrucao_impl(Parser *parser) {
         }
         return no;
     }
+    if (lexema_e(parser, "do")) {
+        AST *laco = novo_no_atual(parser, N_DO_WHILE, "do-while", NULL);
+        avancar(parser);
+        ast_add(laco, construir_instrucao(parser));
+        exigir(parser, "while");
+        exigir(parser, "(");
+        ast_add(laco, construir_expressao(parser, 1));
+        exigir(parser, ")");
+        exigir(parser, ";");
+        return laco;
+    }
     if (lexema_e(parser, "for")) {
         return construir_for(parser);
     }

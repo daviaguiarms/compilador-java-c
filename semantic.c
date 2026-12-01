@@ -21,6 +21,7 @@ typedef struct {
     int total;
     int capacidade;
     int escopo;
+    int profundidade_laco;
     SemanticErrors *erros;
     SemanticSymbols *historico;
     const char *tipo_retorno;
@@ -567,6 +568,10 @@ static void verificar_condicao(ContextoSemantico *contexto, AST *condicao,
     } else if (instrucao->kind == N_WHILE) {
         erro_semantico(contexto->erros, instrucao->line, instrucao->col,
                        "Condicao de while deve ser boolean");
+    } else if (instrucao->kind == N_DO_WHILE) {
+        erro_semantico(contexto->erros, condicao ? condicao->line : instrucao->line,
+                       condicao ? condicao->col : instrucao->col,
+                       "Condicao de do-while deve ser boolean, recebeu %s", tipo);
     } else {
         erro_semantico(contexto->erros, condicao->line, condicao->col,
                        "Condicao de for deve ser boolean");
@@ -601,15 +606,32 @@ static void visitar_instrucao(ContextoSemantico *contexto, const AST *no) {
             }
             break;
         }
-        case N_IF:
-        case N_WHILE: {
+        case N_IF: {
             AST *condicao = no->child;
             verificar_condicao(contexto, condicao, no);
             const AST *corpo = condicao ? condicao->next : NULL;
             visitar_em_escopo(contexto, corpo);
-            if (no->kind == N_IF && corpo && corpo->next) {
+            if (corpo && corpo->next) {
                 visitar_em_escopo(contexto, corpo->next);
             }
+            break;
+        }
+        case N_WHILE: {
+            AST *condicao = no->child;
+            verificar_condicao(contexto, condicao, no);
+            const AST *corpo = condicao ? condicao->next : NULL;
+            contexto->profundidade_laco++;
+            visitar_em_escopo(contexto, corpo);
+            contexto->profundidade_laco--;
+            break;
+        }
+        case N_DO_WHILE: {
+            const AST *corpo = no->child;
+            AST *condicao = corpo ? corpo->next : NULL;
+            contexto->profundidade_laco++;
+            visitar_em_escopo(contexto, corpo);
+            contexto->profundidade_laco--;
+            verificar_condicao(contexto, condicao, no);
             break;
         }
         case N_FOR: {
@@ -629,7 +651,9 @@ static void visitar_instrucao(ContextoSemantico *contexto, const AST *no) {
             if (passo && passo->kind != N_EMPTY) {
                 tipo_expressao(contexto, passo);
             }
+            contexto->profundidade_laco++;
             visitar_instrucao(contexto, corpo);
+            contexto->profundidade_laco--;
             sair_escopo(contexto);
             break;
         }
@@ -645,9 +669,49 @@ static void visitar_instrucao(ContextoSemantico *contexto, const AST *no) {
         case N_EXPR_STMT:
             tipo_expressao(contexto, no->child);
             break;
+        case N_EMPTY:
+            if (no->text &&
+                (strcmp(no->text, "break") == 0 || strcmp(no->text, "continue") == 0) &&
+                contexto->profundidade_laco == 0) {
+                erro_semantico(contexto->erros, no->line, no->col,
+                               "'%s' fora de laco", no->text);
+            }
+            break;
         default:
             break;
     }
+}
+
+static int instrucao_garante_retorno(const AST *no);
+
+static int lista_garante_retorno(const AST *no) {
+    for (; no; no = no->next) {
+        if (instrucao_garante_retorno(no)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int instrucao_garante_retorno(const AST *no) {
+    if (no == NULL) {
+        return 0;
+    }
+    if (no->kind == N_RETURN) {
+        return 1;
+    }
+    if (no->kind == N_BLOCK) {
+        return lista_garante_retorno(no->child);
+    }
+    if (no->kind == N_IF) {
+        const AST *cond = no->child;
+        const AST *entao = cond ? cond->next : NULL;
+        const AST *senao = entao ? entao->next : NULL;
+        return entao && senao &&
+               instrucao_garante_retorno(entao) &&
+               instrucao_garante_retorno(senao);
+    }
+    return 0;
 }
 
 static void registrar_membros(ContextoSemantico *contexto, const AST *classe) {
@@ -711,6 +775,12 @@ void semantic_check(AST *root, SemanticErrors *errors, SemanticSymbols *symbols)
                     parametro = parametro->next;
                 }
                 visitar_lista(&contexto, parametro);
+                if (parametro != NULL && no->type && strcmp(no->type, "void") != 0 &&
+                    !lista_garante_retorno(parametro)) {
+                    erro_semantico(errors, no->line, no->col,
+                                   "Metodo '%s' com retorno %s sem instrucao return em todos os caminhos",
+                                   no->text ? no->text : "?", no->type);
+                }
                 sair_escopo(&contexto);
             } else if (no->kind == N_VAR && no->child) {
                 const char *tipo = tipo_expressao(&contexto, no->child);

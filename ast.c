@@ -72,6 +72,7 @@ const char *ast_kind(NodeKind kind) {
         "Variavel",
         "Condicional",
         "Enquanto",
+        "FacaEnquanto",
         "Para",
         "Retorno",
         "Instrucao",
