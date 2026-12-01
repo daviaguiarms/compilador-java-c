@@ -108,4 +108,8 @@ void tabela_liberar(TabelaSimbolos *tabela) {
     tabela->itens = NULL;
     tabela->total = 0;
     tabela->capacidade = 0;
+
+    for (i = 0; i < TAMANHO_TABELA_HASH; i++) {
+        tabela->baldes[i] = -1;
+    }
 }

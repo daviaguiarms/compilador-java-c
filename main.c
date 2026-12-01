@@ -75,17 +75,31 @@ static void imprimir_simbolos(const TabelaSimbolos *simbolos) {
     }
 }
 
+static void imprimir_resumo_lexico(const VetorTokens *tokens,
+                                   const TabelaSimbolos *simbolos,
+                                   const Lexer *lexer) {
+    int total_tokens = tokens->total > 0 ? tokens->total - 1 : 0;
+    printf("\n=== RESUMO LEXICO ===\n"
+           "Tokens: %d | Identificadores unicos: %d | Comentarios: %d linha, %d bloco\n",
+           total_tokens, simbolos->total,
+           lexer->comentarios_linha, lexer->comentarios_bloco);
+}
+
 static int analisar_semantica(const VetorTokens *tokens) {
     ListaErrosSintaticos erros_ast = {0};
     SemanticErrors erros = {0};
+    SemanticSymbols simbolos_semanticos = {0};
     AST *raiz = construir_ast(tokens, &erros_ast);
 
     if (erros_ast.total == 0) {
-        semantic_check(raiz, &erros);
+        semantic_check(raiz, &erros, &simbolos_semanticos);
     }
 
     printf("\n=== AST ===\n");
     ast_print(raiz, 0);
+    if (erros_ast.total == 0) {
+        semantic_print_symbols(&simbolos_semanticos);
+    }
     printf("\n=== ERROS SEMANTICOS ===\n");
     for (int i = 0; i < erros_ast.total; i++) {
         const ErroSintatico *erro = &erros_ast.itens[i];
@@ -103,6 +117,7 @@ static int analisar_semantica(const VetorTokens *tokens) {
 
     ast_free(raiz);
     erros_sintaticos_liberar(&erros_ast);
+    semantic_symbols_free(&simbolos_semanticos);
     semantic_errors_free(&erros);
     return resultado;
 }
@@ -164,6 +179,7 @@ int main(int argc, char **argv) {
            "Arquivo: %s\n", argv[1]);
     imprimir_tokens(&tokens);
     imprimir_simbolos(&simbolos);
+    imprimir_resumo_lexico(&tokens, &simbolos, &lexer);
     int resultado = analisar_programa(&tokens, &erros_lexicos);
 
     const char *mensagens[] = {

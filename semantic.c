@@ -22,6 +22,7 @@ typedef struct {
     int capacidade;
     int escopo;
     SemanticErrors *erros;
+    SemanticSymbols *historico;
     const char *tipo_retorno;
     const char *nome_classe;
 } ContextoSemantico;
@@ -85,9 +86,41 @@ static int membro_da_classe(ContextoSemantico *contexto, const AST *no) {
             (contexto->nome_classe && strcmp(objeto->text, contexto->nome_classe) == 0));
 }
 
+static SemanticSymbol *registrar_historico(ContextoSemantico *contexto,
+                                           const AST *no,
+                                           const char *categoria_texto) {
+    SemanticSymbols *hist = contexto->historico;
+    if (hist == NULL) {
+        return NULL;
+    }
+    if (hist->count == hist->cap) {
+        int nova_cap = hist->cap ? hist->cap * 2 : 32;
+        SemanticSymbol *itens = realloc(hist->items, (size_t)nova_cap * sizeof(*itens));
+        if (itens == NULL) {
+            exit(EXIT_FAILURE);
+        }
+        hist->items = itens;
+        hist->cap = nova_cap;
+    }
+    SemanticSymbol *reg = &hist->items[hist->count++];
+    memset(reg, 0, sizeof(*reg));
+    reg->name = copiar_texto(no->text ? no->text : "?");
+    reg->category = copiar_texto(categoria_texto);
+    reg->type = copiar_texto(no->type ? no->type : "?");
+    reg->scope = contexto->escopo;
+    reg->line = no->line;
+    reg->col = no->col;
+    return reg;
+}
+
 static SimboloSemantico *declarar_simbolo(ContextoSemantico *contexto, const AST *no,
-                                         CategoriaSimbolo categoria) {
+                                         CategoriaSimbolo categoria,
+                                         const char *categoria_texto,
+                                         SemanticSymbol **registro_out) {
     const char *nome = no->text ? no->text : "?";
+    if (registro_out != NULL) {
+        *registro_out = NULL;
+    }
     for (int i = contexto->total - 1; i >= 0; i--) {
         SimboloSemantico *simbolo = &contexto->simbolos[i];
         if (simbolo->escopo < contexto->escopo) {
@@ -116,6 +149,11 @@ static SimboloSemantico *declarar_simbolo(ContextoSemantico *contexto, const AST
     simbolo->tipo = copiar_texto(no->type ? no->type : "?");
     simbolo->categoria = categoria;
     simbolo->escopo = contexto->escopo;
+
+    SemanticSymbol *registro = registrar_historico(contexto, no, categoria_texto);
+    if (registro_out != NULL) {
+        *registro_out = registro;
+    }
     return simbolo;
 }
 
@@ -556,7 +594,7 @@ static void visitar_instrucao(ContextoSemantico *contexto, const AST *no) {
         case N_VAR: {
             verificar_tipo_declarado(contexto, no, "Variavel");
             const char *tipo = no->child ? tipo_expressao(contexto, no->child) : NULL;
-            declarar_simbolo(contexto, no, SIMBOLO_VARIAVEL);
+            declarar_simbolo(contexto, no, SIMBOLO_VARIAVEL, "variavel", NULL);
             if (tipo && !tipos_compativeis(no->type, tipo)) {
                 erro_semantico(contexto->erros, no->line, no->col,
                                "Inicializacao de '%s': %s nao aceita %s", no->text, no->type, tipo);
@@ -615,30 +653,48 @@ static void visitar_instrucao(ContextoSemantico *contexto, const AST *no) {
 static void registrar_membros(ContextoSemantico *contexto, const AST *classe) {
     for (const AST *no = classe->child; no; no = no->next) {
         if (no->kind == N_METHOD) {
-            SimboloSemantico *metodo = declarar_simbolo(contexto, no, SIMBOLO_METODO);
+            SemanticSymbol *registro = NULL;
+            SimboloSemantico *metodo = declarar_simbolo(contexto, no, SIMBOLO_METODO,
+                                                        "metodo", &registro);
             if (metodo == NULL) {
                 continue;
             }
             for (const AST *parametro = no->child;
                  parametro && parametro->kind == N_PARAM; parametro = parametro->next) {
+                const char *tipo_param = parametro->type ? parametro->type : "?";
                 char **parametros = realloc(metodo->parametros,
                     (size_t)(metodo->total_parametros + 1) * sizeof(*parametros));
                 if (parametros == NULL) {
                     exit(EXIT_FAILURE);
                 }
                 metodo->parametros = parametros;
-                metodo->parametros[metodo->total_parametros++] = copiar_texto(parametro->type);
+                metodo->parametros[metodo->total_parametros++] = copiar_texto(tipo_param);
+
+                if (registro != NULL) {
+                    char **params_hist = realloc(registro->params,
+                        (size_t)(registro->param_count + 1) * sizeof(*params_hist));
+                    if (params_hist == NULL) {
+                        exit(EXIT_FAILURE);
+                    }
+                    registro->params = params_hist;
+                    registro->params[registro->param_count++] = copiar_texto(tipo_param);
+                }
             }
         } else if (no->kind == N_VAR) {
             verificar_tipo_declarado(contexto, no, "Campo");
-            declarar_simbolo(contexto, no, SIMBOLO_VARIAVEL);
+            declarar_simbolo(contexto, no, SIMBOLO_VARIAVEL, "campo", NULL);
         }
     }
 }
 
-void semantic_check(AST *root, SemanticErrors *errors) {
+void semantic_check(AST *root, SemanticErrors *errors, SemanticSymbols *symbols) {
     ContextoSemantico contexto = {0};
     contexto.erros = errors;
+    contexto.historico = symbols;
+
+    if (symbols != NULL) {
+        memset(symbols, 0, sizeof(*symbols));
+    }
 
     for (const AST *classe = root ? root->child : NULL; classe; classe = classe->next) {
         contexto.escopo++;
@@ -651,7 +707,7 @@ void semantic_check(AST *root, SemanticErrors *errors) {
                 const AST *parametro = no->child;
                 while (parametro && parametro->kind == N_PARAM) {
                     verificar_tipo_declarado(&contexto, parametro, "Parametro");
-                    declarar_simbolo(&contexto, parametro, SIMBOLO_VARIAVEL);
+                    declarar_simbolo(&contexto, parametro, SIMBOLO_VARIAVEL, "parametro", NULL);
                     parametro = parametro->next;
                 }
                 visitar_lista(&contexto, parametro);
@@ -670,6 +726,54 @@ void semantic_check(AST *root, SemanticErrors *errors) {
         sair_escopo(&contexto);
     }
     free(contexto.simbolos);
+}
+
+void semantic_print_symbols(const SemanticSymbols *symbols) {
+    printf("\n=== TABELA DE SIMBOLOS SEMANTICA ===\n");
+    if (symbols == NULL || symbols->count == 0) {
+        puts("Nenhum.");
+        return;
+    }
+
+    printf("%-20s %-11s %-14s %-7s %-8s %s\n",
+           "Nome", "Categoria", "Tipo", "Escopo", "Posicao", "Parametros");
+    for (int i = 0; i < symbols->count; i++) {
+        const SemanticSymbol *simbolo = &symbols->items[i];
+        char posicao[32];
+        snprintf(posicao, sizeof(posicao), "%d:%d", simbolo->line, simbolo->col);
+        printf("%-20s %-11s %-14s %-7d %-8s ",
+               simbolo->name, simbolo->category, simbolo->type, simbolo->scope, posicao);
+        if (strcmp(simbolo->category, "metodo") == 0) {
+            putchar('(');
+            for (int p = 0; p < simbolo->param_count; p++) {
+                if (p > 0) {
+                    fputs(", ", stdout);
+                }
+                fputs(simbolo->params[p], stdout);
+            }
+            puts(")");
+        } else {
+            puts("-");
+        }
+    }
+}
+
+void semantic_symbols_free(SemanticSymbols *symbols) {
+    if (symbols == NULL) {
+        return;
+    }
+    for (int i = 0; i < symbols->count; i++) {
+        SemanticSymbol *simbolo = &symbols->items[i];
+        for (int p = 0; p < simbolo->param_count; p++) {
+            free(simbolo->params[p]);
+        }
+        free(simbolo->params);
+        free(simbolo->name);
+        free(simbolo->category);
+        free(simbolo->type);
+    }
+    free(symbols->items);
+    memset(symbols, 0, sizeof(*symbols));
 }
 
 void semantic_errors_free(SemanticErrors *errors) {
