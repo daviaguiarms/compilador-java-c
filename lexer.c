@@ -191,11 +191,23 @@ static int eh_digito(unsigned char c) {
 }
 
 static int eh_inicio_identificador(unsigned char c) {
-    return eh_letra(c) || c == '_' || c == '$' || c >= 0x80;
+    return eh_letra(c) || c == '_' || c == '$';
 }
 
 static int eh_continuacao_identificador(unsigned char c) {
     return eh_inicio_identificador(c) || eh_digito(c);
+}
+
+static int eh_letra_utf8_latina(const Lexer *lexer, size_t pos) {
+    unsigned char b0;
+    unsigned char b1;
+
+    if (pos + 1 >= lexer->tamanho) {
+        return 0;
+    }
+    b0 = (unsigned char)lexer->fonte[pos];
+    b1 = (unsigned char)lexer->fonte[pos + 1];
+    return b0 == 0xC3 && b1 >= 0x80 && b1 <= 0xBF && b1 != 0x97 && b1 != 0xB7;
 }
 
 static int eh_espaco(unsigned char c) {
@@ -334,9 +346,16 @@ static Token ler_identificador(Lexer *lexer) {
     int coluna = lexer->coluna;
     Token token;
 
-    while (!chegou_ao_fim(lexer) &&
-           eh_continuacao_identificador((unsigned char)lexer->fonte[lexer->posicao])) {
-        avancar(lexer);
+    while (!chegou_ao_fim(lexer)) {
+        unsigned char atual = caractere_atual(lexer);
+        if (eh_continuacao_identificador(atual)) {
+            avancar(lexer);
+        } else if (eh_letra_utf8_latina(lexer, lexer->posicao)) {
+            avancar(lexer);
+            avancar(lexer);
+        } else {
+            break;
+        }
     }
 
     token = criar_token(lexer, TOK_IDENTIFICADOR, inicio, linha, coluna);
@@ -525,12 +544,19 @@ static Token ler_numero(Lexer *lexer, int comeca_com_ponto) {
     }
 
     if (eh_continuacao_identificador(caractere_atual(lexer)) ||
+        eh_letra_utf8_latina(lexer, lexer->posicao) ||
         caractere_atual(lexer) == '_') {
         valido = 0;
-        while (!chegou_ao_fim(lexer) &&
-               (eh_continuacao_identificador(caractere_atual(lexer)) ||
-                caractere_atual(lexer) == '.')) {
-            avancar(lexer);
+        while (!chegou_ao_fim(lexer)) {
+            unsigned char atual = caractere_atual(lexer);
+            if (eh_continuacao_identificador(atual) || atual == '.') {
+                avancar(lexer);
+            } else if (eh_letra_utf8_latina(lexer, lexer->posicao)) {
+                avancar(lexer);
+                avancar(lexer);
+            } else {
+                break;
+            }
         }
     }
 
@@ -749,7 +775,7 @@ Token lexer_proximo_token(Lexer *lexer) {
             continue;
         }
 
-        if (eh_inicio_identificador(c)) {
+        if (eh_inicio_identificador(c) || eh_letra_utf8_latina(lexer, lexer->posicao)) {
             return ler_identificador(lexer);
         }
 

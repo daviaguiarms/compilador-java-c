@@ -44,9 +44,10 @@ flowchart TB
     P3 -->|"Nós e relações da árvore"| S3
     S3 -->|"Estrutura a verificar"| P4
     P4 <-->|"Consulta e atualização de símbolos e escopos"| S4
-    S1 -->|"Tokens classificados"| R
+    S1 -->|"Tokens classificados e resumo léxico"| R
     S2 -->|"Identificadores e ocorrências"| R
     S3 -->|"Árvore indentada"| R
+    S4 -->|"Tabela de símbolos semântica (tipos, escopos e parâmetros)"| R
     P1 -->|"Erros léxicos"| R
     P2 -->|"Erros sintáticos"| R
     P3 -->|"Erro ao construir AST, se houver"| R
@@ -59,15 +60,15 @@ flowchart TB
 | Elemento | Implementação no código | Dados principais |
 | --- | --- | --- |
 | Leitura e coordenação | `main.c` | Arquivo-fonte e execução das etapas |
-| Análise léxica | `lexer.c` | Tokens, linha, coluna e erros |
+| Análise léxica | `lexer.c` | Tokens, linha, coluna, contadores de comentários e erros |
 | D1: vetor de tokens | `lexer.h` / `lexer.c` | Lista de tokens para o parser |
-| D2: tabela de símbolos léxica | `symbol_table.c` | Identificador, primeira ocorrência e quantidade |
-| Análise sintática / criação da AST | `parser.c` e `ast.c` | Validação gramatical e árvore |
-| D3: AST | `ast.h` / `ast.c` | Nós com categoria, filhos, irmãos e posição |
-| Análise semântica / D4 | `semantic.c` | Tipos, assinaturas e escopos |
-| Apresentação de resultados | `main.c` | Tokens, símbolos, AST e erros por etapa |
+| D2: tabela de símbolos léxica | `symbol_table.c` | Identificador, primeira ocorrência e quantidade (hash com 211 baldes) |
+| Análise sintática / criação da AST | `parser.c` e `ast.c` | Validação gramatical e árvore (*first-child / next-sibling*) |
+| D3: AST | `ast.h` / `ast.c` | Nós com categoria, filhos, irmãos, tipo e posição |
+| Análise semântica / D4 | `semantic.c` | Pilha de escopos + registro completo de declarações (tipos, escopos e assinaturas) |
+| Apresentação de resultados | `main.c` | Tokens, resumo léxico, tabela léxica, AST, tabela semântica e erros por etapa |
 
-**Importante sobre o fluxo real:** a tabela de símbolos léxica é impressa mesmo se houver erros na entrada. Erros **léxicos** impedem a etapa sintática; erros **sintáticos** impedem a construção/checagem semântica. A AST só aparece quando as etapas anteriores permitem construí-la. A estrutura semântica de declarações e escopos é interna; não existe uma tabela semântica completa impressa como a tabela léxica.
+**Importante sobre o fluxo real:** a tabela de símbolos léxica e o resumo léxico são impressos mesmo se houver erros na entrada. Erros **léxicos** impedem a etapa sintática (`return 2`); erros **sintáticos** impedem a construção/checagem semântica (`return 3`). Quando a AST é construída sem erros, o compilador imprime a árvore indentada e a **tabela de símbolos semântica** (`=== TABELA DE SIMBOLOS SEMANTICA ===`), exibindo nome, categoria (`campo`, `metodo`, `parametro`, `variavel`), tipo, nível de escopo, posição e parâmetros antes de listar os erros semânticos (`return 4` ou `0`).
 
 ## AFD não é DFD
 

@@ -215,6 +215,9 @@ static int tipos_compativeis(const char *destino, const char *origem) {
         return strcmp(origem, "short") == 0 || strcmp(origem, "byte") == 0 ||
                strcmp(origem, "char") == 0;
     }
+    if (strcmp(destino, "short") == 0) {
+        return strcmp(origem, "byte") == 0;
+    }
     return 0;
 }
 
@@ -227,6 +230,9 @@ static int booleano_ou_desconhecido(const char *tipo) {
 }
 
 static int destino_modificavel(ContextoSemantico *contexto, const AST *no) {
+    if (no && no->kind == N_IDENT && no->text && strcmp(no->text, "this") == 0) {
+        return 0;
+    }
     if (no && no->kind == N_MEMBER && strcmp(no->text, "length") == 0 &&
         !membro_da_classe(contexto, no)) {
         return 0;
@@ -522,18 +528,24 @@ static const char *tipo_expressao(ContextoSemantico *contexto, AST *no) {
         case N_ASSIGN: {
             const char *destino = tipo_expressao(contexto, primeiro);
             const char *origem = tipo_expressao(contexto, segundo);
+            int concat_string = strcmp(no->text, "+=") == 0 && strcmp(destino, "String") == 0;
             if (primeiro && !destino_modificavel(contexto, primeiro)) {
                 erro_semantico(contexto->erros, no->line, no->col,
                                "Atribuicao exige destino modificavel");
             }
-            if (strcmp(no->text, "=") != 0 &&
-                (!numero_ou_desconhecido(destino) || !numero_ou_desconhecido(origem))) {
+            if (strcmp(origem, "void") == 0) {
                 erro_semantico(contexto->erros, no->line, no->col,
-                               "Atribuicao composta %s exige numeros", no->text);
-            }
-            if (!tipos_compativeis(destino, origem)) {
-                erro_semantico(contexto->erros, no->line, no->col,
-                               "Atribuicao incompativel: %s recebe %s", destino, origem);
+                               "Atribuicao %s nao aceita expressao void", no->text);
+            } else if (!concat_string) {
+                if (strcmp(no->text, "=") != 0 &&
+                    (!numero_ou_desconhecido(destino) || !numero_ou_desconhecido(origem))) {
+                    erro_semantico(contexto->erros, no->line, no->col,
+                                   "Atribuicao composta %s exige numeros", no->text);
+                }
+                if (!tipos_compativeis(destino, origem)) {
+                    erro_semantico(contexto->erros, no->line, no->col,
+                                   "Atribuicao incompativel: %s recebe %s", destino, origem);
+                }
             }
             return destino;
         }
@@ -567,14 +579,14 @@ static void verificar_condicao(ContextoSemantico *contexto, AST *condicao,
                        "Condicao de if deve ser boolean, recebeu %s", tipo);
     } else if (instrucao->kind == N_WHILE) {
         erro_semantico(contexto->erros, instrucao->line, instrucao->col,
-                       "Condicao de while deve ser boolean");
+                       "Condicao de while deve ser boolean, recebeu %s", tipo);
     } else if (instrucao->kind == N_DO_WHILE) {
         erro_semantico(contexto->erros, condicao ? condicao->line : instrucao->line,
                        condicao ? condicao->col : instrucao->col,
                        "Condicao de do-while deve ser boolean, recebeu %s", tipo);
     } else {
         erro_semantico(contexto->erros, condicao->line, condicao->col,
-                       "Condicao de for deve ser boolean");
+                       "Condicao de for deve ser boolean, recebeu %s", tipo);
     }
 }
 
@@ -785,7 +797,9 @@ void semantic_check(AST *root, SemanticErrors *errors, SemanticSymbols *symbols)
             } else if (no->kind == N_VAR && no->child) {
                 const char *tipo = tipo_expressao(&contexto, no->child);
                 if (!tipos_compativeis(no->type, tipo)) {
-                    erro_semantico(errors, no->line, no->col, "Campo '%s' incompativel", no->text);
+                    erro_semantico(errors, no->line, no->col,
+                                   "Campo '%s' incompativel: %s nao aceita %s",
+                                   no->text, no->type, tipo);
                 }
             }
         }

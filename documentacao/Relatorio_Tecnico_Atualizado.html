@@ -35,50 +35,53 @@ footer { position: absolute; bottom: 0; right: 0; color: #555; font-size: 9pt; }
 <li>Gustavo Costa Nascimento</li>
 <li>Lucas Henrique de Souza e Sá</li>
 </ul>
-<p><strong>Data prevista de apresentação e entrega:</strong> 26/11/2026</p>
-<p><strong>Versão deste relatório:</strong> revisão técnica de 26/11/2026</p>
+<p><strong>Data prevista de entrega:</strong> 26/11 a 03/12/2026</p>
+<p><strong>Versão deste relatório:</strong> atualização técnica de 01/12/2026</p>
 <h3>1. Objetivo e escopo</h3>
 <p>O programa recebe um arquivo Java por argumento e executa três análises:
 reconhece tokens, verifica a sintaxe e percorre uma árvore sintática abstrata
 (AST) para realizar verificações semânticas básicas. A implementação é manual,
 em C11, sem Lex/Flex nem bibliotecas externas de parsing.</p>
 <p>A sublinguagem permite demonstrar declarações, atribuições, expressões,
-métodos, chamadas, condicionais e laços. Não há execução do programa Java,
+métodos, chamadas, condicionais, laços (<code>while</code>, <code>do-while</code>,
+<code>for</code>) e controle de escopos. Não há execução do programa Java,
 geração de bytecode nem conformidade integral com a especificação Java.</p>
-<p>Esta versão descreve o código após a refatoração e a revisão crítica.
-O relatório antigo da raiz foi preservado como registro histórico.</p>
+<p>Esta versão consolida o código, os Diagramas de Fluxo de Dados
+(<code>documentacao/DFD.md</code>), a exibição da tabela de símbolos semântica
+e a suíte automatizada de 96 testes executada em Python 3.</p>
 <footer>1 / 8</footer>
 </section>
 
 <section class="pagina">
-<h2>2. Organização e análise léxica</h2>
+<h2>2. Organização, DFD e análise léxica</h2>
 <table>
 <tr><th>Arquivo</th><th>Responsabilidade</th></tr>
-<tr><td>main.c</td><td>Leitura, participantes, execução das etapas e saída.</td></tr>
-<tr><td>lexer.c / lexer.h</td><td>Scanner manual, tokens, posição e erros léxicos.</td></tr>
+<tr><td>main.c</td><td>Leitura, participantes, execução das etapas, resumo léxico e saída.</td></tr>
+<tr><td>lexer.c / lexer.h</td><td>Scanner manual, tokens, posição, contagem de comentários e erros léxicos.</td></tr>
 <tr><td>parser.c / parser.h</td><td>Validação sintática e construção da AST do subconjunto.</td></tr>
-<tr><td>ast.c / ast.h</td><td>Nós, filhos, irmãos, impressão indentada e liberação.</td></tr>
-<tr><td>semantic.c / semantic.h</td><td>Tipos, declarações, escopos, argumentos e retornos.</td></tr>
-<tr><td>symbol_table.c / .h</td><td>Tabela hash de identificadores encontrados pelo lexer.</td></tr>
+<tr><td>ast.c / ast.h</td><td>Nós (first-child/next-sibling), impressão indentada e liberação iterativa.</td></tr>
+<tr><td>semantic.c / semantic.h</td><td>Tipos, tabela semântica impressa, escopos, argumentos e retornos.</td></tr>
+<tr><td>symbol_table.c / .h</td><td>Tabela hash léxica (211 baldes) de identificadores encontrados pelo lexer.</td></tr>
 </table>
-<p><strong>Fluxo:</strong> arquivo → tokens e tabela léxica → validação sintática
-→ construção da AST → verificação semântica → resultado no terminal.</p>
+<p><strong>DFD (<code>documentacao/DFD.md</code>):</strong> os Diagramas de Fluxo de Dados
+(nível 0 de contexto e nível 1 detalhado) documentam os processos P0–P5 e os
+armazenamentos em memória D1 (vetor de tokens), D2 (hash léxica), D3 (AST) e
+D4 (pilha/tabela semântica). DFD descreve circulação de dados; não se confunde
+com AFD (autômato de tokens) nem com a AST gerada em execução.</p>
 <p>Erros léxicos impedem a análise sintática; erros sintáticos impedem a AST e a
-semântica. Uma construção aceita pela sintaxe mais ampla, mas não representada
-pela AST, pode produzir erro de subconjunto na etapa semântica.</p>
+semântica. Construções aceitas pela sintaxe mais ampla, mas fora da AST, produzem
+erro na etapa semântica.</p>
 <h3>Scanner e estruturas próprias</h3>
-<p>O scanner percorre os bytes do arquivo e reconhece identificadores,
+<p>O scanner percorre os bytes do arquivo e reconhece identificadores (ASCII e
+letras latinas acentuadas UTF-8, rejeitando símbolos/emojis inválidos),
 palavras-chave, números, textos, caracteres, booleanos, null, operadores e
-delimitadores. Espaços e comentários de linha/bloco são consumidos mantendo
-linha e coluna. Operadores são testados do mais longo ao mais curto.</p>
-<p>Tokens e erros são guardados em vetores realocados conforme a necessidade.
-A tabela léxica utiliza 211 baldes e encadeamento por índices para colisões.
-Registra nome, primeira posição e número de ocorrências; não atribui tipos.</p>
+delimitadores. Comentários de linha/bloco são contabilizados e exibidos em
+<code>=== RESUMO LEXICO ===</code>. A tabela léxica usa 211 baldes e encadeamento
+por índices (preservando validade em <code>realloc</code>).</p>
 <h3>Escolha do parser</h3>
-<p>A descida recursiva foi mantida por relacionar procedimentos diretamente a
-classes, métodos e instruções. Expressões usam precedência e associatividade.
-O código permanece simples de acompanhar, sem geradores automáticos. A sintaxe
-reconhecida é maior que o núcleo semântico formalizado nas próximas páginas.</p>
+<p>A descida recursiva com precedência (Pratt parsing) relaciona diretamente
+procedimentos à gramática e resolve precedência/associatividade sem geradores
+automáticos.</p>
 <footer>2 / 8</footer>
 </section>
 
@@ -105,13 +108,14 @@ modificador = "public" | "private" | "protected" | "static"
             | "final" | "abstract" | "volatile" | "synchronized" ;
 
 bloco = "{", { instrucao }, "}" ;
-instrucao = bloco | declaracao | condicional | enquanto | para
-          | retorno | expr, ";" | ";" | ( "break" | "continue" ), ";" ;
+instrucao = bloco | declaracao | condicional | enquanto | facaEnquanto
+          | para | retorno | expr, ";" | ";" | ( "break" | "continue" ), ";" ;
 declaracao = tipoLocal, ID, [ "=", expr ],
              { ",", ID, [ "=", expr ] }, ";" ;
 condicional = "if", "(", expr, ")", instrucao,
               [ "else", instrucao ] ;
 enquanto = "while", "(", expr, ")", instrucao ;
+facaEnquanto = "do", instrucao, "while", "(", expr, ")", ";" ;
 para = "for", "(", [ inicio ], ";", [ expr ], ";",
        [ expr ], ")", instrucao ;
 inicio = tipoLocal, ID, [ "=", expr ] | expr ;
@@ -127,7 +131,7 @@ fazem parte do núcleo da AST. Blocos explícitos são recomendados nos exemplos
 <h2>4. Gramática do núcleo — expressões</h2>
 <pre>expr = atribuicao ;
 atribuicao = logicaOu, [ opAtrib, atribuicao ] ;
-opAtrib = "=" | "+=" | "-=" | "*=" | "/=" ;
+opAtrib = "=" | "+=" | "-=" | "*=" | "/=" | "%=" ;
 logicaOu = logicaE, { "||", logicaE } ;
 logicaE = igualdade, { "&amp;&amp;", igualdade } ;
 igualdade = relacional, { ( "==" | "!=" ), relacional } ;
@@ -147,10 +151,10 @@ soma/subtração, produto/divisão/resto e operadores unários/pós-fixos.
 Atribuições associam à direita; operadores binários restantes, à esquerda.</p>
 <h3>Restrições de expressões</h3>
 <ul>
-<li>O destino de atribuição/incremento precisa ser modificável; length de
-vetores é somente leitura.</li>
-<li>Operações aritméticas exigem números, exceto concatenação com String.
-Expressões void não são valores utilizáveis nessas operações.</li>
+<li>O destino de atribuição/incremento precisa ser modificável; <code>this</code>
+e <code>length</code> de vetores não podem receber atribuição.</li>
+<li>Operações aritméticas exigem números, exceto concatenação com String
+(incluindo <code>String += expr</code>). Expressões void são rejeitadas.</li>
 <li>O núcleo demonstrado usa vetores unidimensionais. Índices e tamanhos
 aceitam int, short, byte ou char.</li>
 <li>Chamadas resolvem métodos da classe corrente: nome simples, this.nome ou
@@ -171,22 +175,23 @@ no próprio nó, separado do tipo declarado e liberado junto com a árvore.</p>
 <p>Essa separação evita que a inferência de um operando sobrescreva o tipo de
 outro. A impressão continua exibindo as informações estruturais e os tipos
 declarados, sem incluir esse armazenamento auxiliar.</p>
-<h3>Declarações e escopos</h3>
-<p>A análise usa uma lista de símbolos com nome, tipo, categoria, nível de
-escopo e parâmetros de métodos. A busca de variáveis percorre a lista de trás
-para frente. Ao sair de um escopo, suas declarações são removidas.</p>
-<p>Classes são analisadas em escopos isolados. Seus campos e assinaturas são
-registrados antes dos corpos dos métodos. Variáveis locais são analisadas em
-ordem, impedindo o uso de identificadores locais ainda não declarados.</p>
+<h3>Declarações, tabela semântica e escopos</h3>
+<p>A análise usa uma pilha de símbolos com nome, tipo, categoria, nível de
+escopo e parâmetros de métodos. A busca percorre a pilha de trás para frente e,
+ao sair de um escopo, suas declarações são desempilhadas. Paralelamente, um
+registro histórico é impresso em <code>=== TABELA DE SIMBOLOS SEMANTICA ===</code>
+com nome, categoria (<code>campo</code>, <code>metodo</code>, <code>parametro</code>,
+<code>variavel</code>), tipo, nível de escopo, posição e assinatura.</p>
+<p>Classes são analisadas em escopos isolados: campos e métodos são registrados
+antes dos corpos. Variáveis locais seguem ordem de declaração.</p>
 <h3>Verificações realizadas</h3>
 <ul>
 <li>Existência de variáveis e redeclaração no mesmo escopo.</li>
-<li>Visibilidade em blocos, métodos, laços e classes.</li>
-<li>Tipos de inicializações, atribuições, operações e retornos.</li>
-<li>Condições booleanas e operações lógicas.</li>
-<li>Aridade e tipos de argumentos dos métodos resolvidos no subconjunto.</li>
-<li>Uso de métodos como valores, void indevido e destinos não modificáveis.</li>
-<li>Indexação de vetores, tipo dos índices/tamanhos e uso de length.</li>
+<li>Visibilidade em blocos, métodos, laços (<code>while</code>, <code>do-while</code>, <code>for</code>) e classes.</li>
+<li>Tipos de inicializações, atribuições (incluindo <code>%=</code>, <code>String +=</code> e <code>byte → short</code>) e retornos.</li>
+<li>Retorno obrigatório em métodos não-<code>void</code> e <code>break</code>/<code>continue</code> apenas dentro de laços.</li>
+<li>Condições booleanas, aridade/tipos de chamadas, <code>void</code> indevido e destinos modificáveis (proibindo <code>this</code> e <code>length</code>).</li>
+<li>Indexação de vetores, tipo dos índices/tamanhos e posição precisa em chamadas/índices.</li>
 </ul>
 <h3>Promoção numérica e diagnósticos</h3>
 <p>Operações binárias priorizam double, float, long e int, nessa ordem.
@@ -215,20 +220,18 @@ conforme o README. Retornos: 0 válido; 1 entrada/arquivo; 2 léxico; 3 sintáti
 <table>
 <tr><th>Verificação desta revisão</th><th>Resultado observado</th></tr>
 <tr><td>GCC/MinGW C11 com -Wall -Wextra -Wpedantic -Werror,
--Wshadow e -Wstrict-prototypes</td><td>Compilou sem avisos.</td></tr>
-<tr><td>6 demonstrações + 70 arquivos de revisão</td><td>76/76 retornos e mensagens finais esperados.</td></tr>
+-Wshadow e -Wstrict-prototypes</td><td>Compilou sem avisos (0 warnings).</td></tr>
+<tr><td>6 demonstrações + 81 arquivos em <code>testes/revisao/</code></td><td>87/87 retornos e mensagens finais esperados.</td></tr>
 <tr><td>9 casos gerados: aninhamento, AST profunda, UTF-8/BOM/CRLF e comentário aberto</td><td>9/9 resultados esperados, com timeout por caso.</td></tr>
-<tr><td>Regressão da entrega anterior</td><td>52/52 saídas completas e retornos idênticos.</td></tr>
-<tr><td>24 arquivos novos comparados com javac</td><td>24/24 expectativas de aceitação/rejeição confirmadas.</td></tr>
-<tr><td>150 entradas malformadas determinísticas</td><td>Sem travamento, timeout ou retorno inesperado.</td></tr>
+<tr><td>Suíte completa via Python 3 (<code>python testes/rodar_testes.py</code>)</td><td><strong>96/96 casos aprovados</strong>.</td></tr>
+<tr><td>Novos casos de regressão (<code>do-while</code>, <code>break</code>/<code>continue</code>, retorno, <code>%=</code>, <code>+=</code>, <code>byte→short</code>, <code>this</code>, emoji)</td><td>11/11 confirmados com retorno e diagnóstico esperados.</td></tr>
+<tr><td>150 entradas malformadas determinísticas (revisão anterior)</td><td>Sem travamento, timeout ou retorno inesperado.</td></tr>
 </table>
-<p><strong>Total da suíte atual:</strong> 85 casos. Neste ambiente, Python não
-está instalado: os mesmos arquivos e casos gerados foram executados por um
-verificador PowerShell. Os scripts Python não foram executados nesta revisão.
-O uso de javac foi apenas um oráculo de validação, não uma dependência do projeto.</p>
-<p>Não foram executados novos testes com sanitizadores nem com Clang. Os
-resultados históricos desses recursos não devem ser atribuídos a esta revisão.
-Passar na suíte não comprova conformidade completa com Java.</p>
+<p><strong>Total da suíte atual:</strong> 96 casos, executados integralmente com
+Python 3 (<code>python testes/rodar_testes.py</code>) e GCC/MinGW C11. O uso de
+<code>javac</code> na revisão foi apenas oráculo de validação, não dependência do projeto.</p>
+<p>Passar na suíte automatizada demonstra estabilidade no subconjunto implementado,
+mas não comprova conformidade completa com a especificação integral de Java.</p>
 <footer>6 / 8</footer>
 </section>
 
@@ -239,10 +242,14 @@ Passar na suíte não comprova conformidade completa com Java.</p>
 excessivamente compactadas e mistura da construção da AST com a análise
 semântica. A refatoração separou as responsabilidades sem mudar os resultados
 dos casos da entrega anterior.</p>
-<p>Novos testes revelaram tipos de elementos de vetores compartilhando um
-buffer, expressões de tamanho não percorridas, vazamento de símbolos entre
-classes, promoção incorreta de long e aceitação de void em expressões. Foram
-corrigidas também verificações de membros, chamadas da classe e length.</p>
+<p>Novos testes revelaram tipos de elementos de vetores compartilhando buffer,
+tamanhos não percorridos, vazamento de símbolos entre classes, promoção de
+<code>long</code> e <code>byte → short</code>, <code>void</code> em expressões,
+<code>break</code>/<code>continue</code> fora de laço, ausência de <code>return</code>
+em métodos não-<code>void</code>, falta de <code>do-while</code> e <code>%=</code> na
+AST, concatenação <code>String +=</code>, atribuição em <code>this</code>, coluna
+imprecisa em <code>N_CALL</code>/<code>N_INDEX</code> e código morto no lexer que
+aceitava emojis como identificadores. Todos esses itens foram corrigidos.</p>
 <h3>Proteção contra entradas muito profundas</h3>
 <p>Há limite de 128 níveis nas regras recursivas do parser e no percurso da
 AST. Não corresponde a 128 pares de parênteses: diferentes regras podem estar
@@ -257,11 +264,12 @@ referências a métodos e resolução de bibliotecas externas.</li>
 visibilidade e distinção completa de static/instância.</li>
 <li>Arrays multidimensionais e inicialização por listas { ... } no núcleo
 semântico, ainda que a sintaxe mais ampla reconheça algumas formas.</li>
-<li>Inicialização definitiva de variáveis, análise completa de caminhos de
-retorno e validação de contexto de break/continue.</li>
+<li>Inicialização definitiva de variáveis e análise completa de fluxo de controle
+(CFG) para laços complexos (a verificação básica de <code>return</code> em blocos e
+<code>if/else</code> e de <code>break</code>/<code>continue</code> em laços já está ativa).</li>
 <li>Todas as conversões numéricas de Java e suas regras de constantes.</li>
-<li>Validação Unicode completa. O scanner aceita bytes não ASCII em
-identificadores, sem implementar as categorias Unicode da especificação.</li>
+<li>Validação Unicode completa (o scanner aceita ASCII e letras latinas acentuadas
+UTF-8 em identificadores, rejeitando símbolos inválidos e emojis).</li>
 </ul>
 <p>O controle de redeclaração é por nível de escopo. A implementação didática
 permite alguns sombreamentos locais que Java rejeita; isso está preservado em
@@ -272,40 +280,34 @@ um caso de regressão. A gramática e a semântica são deliberadamente parciais
 <section class="pagina">
 <h2>8. Ferramentas, referências e entrega</h2>
 <h3>Declaração de apoio de IA</h3>
-<p>A refatoração e a revisão crítica receberam apoio de IA generativa da
-OpenAI, no ambiente OpenCode, com o modelo identificado como GPT-6.1 Sol.
-O apoio foi usado para leitura do enunciado, organização do código, identificação
-e correção de bugs, elaboração de testes e atualização desta documentação.</p>
-<p>A validação desta versão está descrita na página 6. A participação da IA
-não substitui a revisão, o entendimento e a responsabilidade dos integrantes,
-que devem conseguir explicar o código na arguição. Não foram simuladas
-contribuições nem atribuídas autorias individuais fictícias.</p>
+<p>A refatoração, a revisão crítica e a atualização final receberam apoio de
+ferramentas de IA generativa (OpenAI no ambiente OpenCode e Google Antigravity)
+para leitura do enunciado, organização do código, identificação e correção de
+bugs, elaboração de testes automatizados e atualização desta documentação.</p>
+<p>A validação desta versão foi executada integralmente com GCC/MinGW C11 e
+Python 3 (96/96 casos), descrita na página 6. A participação da IA não substitui
+a revisão, o entendimento e a responsabilidade técnica dos integrantes, que
+explicam e defendem o código na apresentação e na arguição.</p>
 <h3>Referências</h3>
 <ul>
 <li>Enunciado oficial da atividade de Compiladores, Prof.ª Amanda Danielle
-Lima de Oliveira, 2026: documentacao/Enunciado_Oficial.pdf.</li>
+Lima de Oliveira, 2026: <code>documentacao/Enunciado_Oficial.pdf</code>.</li>
 <li>Oracle, The Java Language Specification:
 https://docs.oracle.com/javase/specs/</li>
-<li>Código e casos de teste deste projeto; registros históricos na raiz e
-revisão atual em documentacao/REVISAO_CRITICA.md.</li>
+<li>Diagramas de Fluxo de Dados (<code>documentacao/DFD.md</code>), autômatos de
+referência (<code>Referencia_10_Automatos_Java.docx</code>) e revisão técnica
+(<code>documentacao/REVISAO_CRITICA.md</code>).</li>
 </ul>
-<h3>Demonstração e participação</h3>
-<p>O arquivo APRESENTACAO.md fornece um roteiro equivalente a slides para
-10 minutos: objetivo, arquitetura, execução válida, erros e limitações.
-Todos os integrantes devem participar. Reservam-se mais 5 minutos para arguição.</p>
-<h3>Pendências que não podem ser substituídas por código</h3>
-<ul>
-<li>Conferir as contribuições individuais reais no repositório existente:
-https://github.com/daviaguiarms/compilador-java-c. Os slides em PowerPoint do
-repositório foram preservados; a cópia local inicial não os continha.</li>
-<li>Confirmar a composição do grupo com a professora: a primeira página do
-enunciado fala em no máximo três alunos, mas a tabela Java lista quatro.</li>
-<li>O grupo deve revisar este relatório, conferir seus dados, ensaiar a
-apresentação e realizar o envio na data exigida.</li>
-</ul>
-<p><strong>Conclusão:</strong> código e materiais técnicos foram revisados
-para o subconjunto declarado. Não é possível afirmar que a entrega acadêmica
-está integralmente concluída antes das ações do grupo acima.</p>
+<h3>Demonstração e entrega</h3>
+<p>O roteiro em <code>documentacao/APRESENTACAO.md</code> e os diagramas em
+<code>documentacao/DFD.md</code> organizam a apresentação de 10 minutos (+ 5 de
+arguição): exibição dos commits no GitHub, estrutura geral (tabelas léxica e
+semântica, DFD e AST) e execução ao vivo dos casos válido, léxico/sintático e
+semântico. O antigo PowerPoint e o PDF legado da raiz foram removidos para manter
+apenas a documentação atualizada.</p>
+<p><strong>Conclusão:</strong> código, testes (96/96), DFD, roteiro e relatório
+estão sincronizados para o subconjunto declarado de Java, com todas as limitações
+explicitadas de forma transparente.</p>
 <footer>8 / 8</footer>
 </section>
 </body>

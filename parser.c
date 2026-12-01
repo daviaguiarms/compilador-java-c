@@ -1123,7 +1123,7 @@ static AST *novo_no_atual(Parser *parser, NodeKind categoria, const char *texto,
 
 static int precedencia_ast(const char *operador) {
     static const PrecedenciaOperador operadores[] = {
-        {"=", 1}, {"+=", 1}, {"-=", 1}, {"*=", 1}, {"/=", 1},
+        {"=", 1}, {"+=", 1}, {"-=", 1}, {"*=", 1}, {"/=", 1}, {"%=", 1},
         {"||", 2}, {"&&", 3}, {"==", 4}, {"!=", 4},
         {"<", 5}, {">", 5}, {"<=", 5}, {">=", 5},
         {"+", 6}, {"-", 6}, {"*", 7}, {"/", 7}, {"%", 7}
@@ -1217,12 +1217,12 @@ static AST *construir_primaria(Parser *parser) {
             ast_add(membro, no);
             no = membro;
         } else if (consumir(parser, "(")) {
-            AST *chamada = novo_no_atual(parser, N_CALL, "chamada", NULL);
+            AST *chamada = ast_new(N_CALL, "chamada", NULL, no->line, no->col);
             ast_add(chamada, no);
             construir_argumentos(parser, chamada);
             no = chamada;
         } else if (consumir(parser, "[")) {
-            AST *indice = novo_no_atual(parser, N_INDEX, "[]", NULL);
+            AST *indice = ast_new(N_INDEX, "[]", NULL, no->line, no->col);
             ast_add(indice, no);
             ast_add(indice, construir_expressao(parser, 1));
             exigir(parser, "]");
@@ -1380,7 +1380,9 @@ static AST *construir_instrucao_impl(Parser *parser) {
         int posicao_inicial = parser->posicao;
         avancar(parser);
         while (consumir(parser, "[")) {
-            exigir(parser, "]");
+            if (!consumir(parser, "]")) {
+                break;
+            }
         }
         int declaracao = identificador_ast(parser);
         parser->posicao = posicao_inicial;

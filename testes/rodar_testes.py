@@ -28,8 +28,12 @@ def casos_revisao():
     for arquivo in sorted((ROOT / "testes" / "revisao").glob("*.java")):
         if arquivo.stem.startswith("valid_"):
             retorno = 0
+        elif arquivo.stem.startswith("invalid_lex"):
+            retorno = 2
+        elif arquivo.stem.startswith("invalid_syntax"):
+            retorno = 3
         else:
-            retorno = {"invalid_lex": 2, "invalid_syntax": 3}.get(arquivo.stem, 4)
+            retorno = 4
         casos.append((arquivo, retorno, MENSAGENS_RESULTADO[retorno]))
     return casos
 
