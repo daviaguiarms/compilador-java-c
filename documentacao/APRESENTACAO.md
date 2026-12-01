@@ -9,7 +9,9 @@ O grupo deve dividir a fala entre **todos os integrantes** e ensaiar os comandos
 - Executar análise léxica, sintática e semântica; não gerar bytecode.
 - Referência: `Enunciado_Oficial.pdf` e relatório atualizado nesta pasta.
 
-## 2. Como os módulos se conectam — 1 minuto
+> **Fluxo de dados:** abrir também [DFD.md](DFD.md), que contém o DFD de contexto e o DFD nível 1 exibidos pelo GitHub. Esses diagramas são documentação, não gráficos produzidos automaticamente pelo programa.
+
+## 2. Como os módulos se conectam — 1 minuto (mostrar DFD)
 
 ```text
 main → lexer → tokens e tabela hash → parser → AST → semantic

@@ -89,13 +89,14 @@ Neste ambiente, os 85 casos foram executados por PowerShell, com timeout por cas
 
 ## Materiais de entrega
 
-- Relatório atual: `documentacao/Relatorio_Tecnico_Atualizado.pdf` — 8 páginas, com EBNF, arquitetura, dificuldades, limites, resultados e declaração de apoio de IA.
-- Fonte editável do relatório: `documentacao/Relatorio_Tecnico_Atualizado.html`; pode ser impressa em PDF pelo navegador, sem bibliotecas adicionais. O PDF antigo da raiz foi preservado como histórico.
-- Apresentação equivalente a slides: `documentacao/APRESENTACAO.md`, com roteiro de 10 minutos e comandos de demonstração.
+- Relatório técnico atual: [`documentacao/Relatorio_Tecnico_Atualizado.pdf`](documentacao/Relatorio_Tecnico_Atualizado.pdf) — 8 páginas, com gramática EBNF, arquitetura, testes, limitações e uso de IA.
+- Fonte editável do relatório: [`documentacao/Relatorio_Tecnico_Atualizado.html`](documentacao/Relatorio_Tecnico_Atualizado.html).
+- **DFD do compilador**: [`documentacao/DFD.md`](documentacao/DFD.md) — diagramas de contexto e nível 1, com explicação dos processos e dos armazenamentos.
+- Roteiro de apresentação: [`documentacao/APRESENTACAO.md`](documentacao/APRESENTACAO.md). O PowerPoint antigo foi retirado do repositório.
 
 ## Demonstração sugerida (10 minutos)
 
-1. Mostrar estrutura e gramática no relatório (1 min).
+1. Mostrar estrutura, gramática e DFD em `documentacao/DFD.md` (1 min).
 2. `./compilador testes/Valido.java` — tokens, tabela de símbolos, AST e zero erros (3 min).
 3. `./compilador testes/ErroSintatico.java` e `./compilador testes/ErroLexico.java` — falhas com linha/coluna (2 min).
 4. `./compilador testes/ErroSemantico.java` — erros de tipos/escopos/assinaturas (2 min).
@@ -103,6 +104,6 @@ Neste ambiente, os 85 casos foram executados por PowerShell, com timeout por cas
 
 ## Responsabilidade acadêmica
 
-O enunciado exige commits individuais de todos os integrantes e declaração do uso de IA generativa no relatório. O repositório já existe no endereço acima; o grupo precisa manter contribuições individuais reais, revisar e compreender o código e apresentar as três análises. Não atribua commits fictícios aos integrantes. Os slides existentes em `Apresentacao_Compiladores_Java.pptx` foram preservados no repositório; o roteiro atualizado em Markdown é um material complementar.
+O enunciado exige commits individuais de todos os integrantes e declaração do uso de IA generativa no relatório. O repositório já existe no endereço acima; o grupo precisa manter contribuições individuais reais, revisar e compreender o código e apresentar as três análises. Não atribua commits fictícios aos integrantes. O PowerPoint antigo foi retirado; os materiais de apresentação atuais são o roteiro em Markdown e o DFD na pasta `documentacao/`.
 
 Há uma contradição no enunciado: a página 1 limita o grupo a três alunos, mas a tabela da página 2 lista quatro integrantes em Java. Os quatro nomes foram mantidos no `main.c`; a composição deve ser confirmada com a professora. O histórico individual completo, a participação e o envio da entrega devem ser conferidos pelo grupo.
